@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Phòng Chat Nhóm 3</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.1.4/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+</head>
+<body>
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="m-0">Chat Room (WebSocket)</h2>
+        <a href="/books" class="btn btn-outline-secondary btn-sm">Về danh sách sách</a>
+    </div>
+
+    <div id="username-page" class="text-center">
+        <input type="text" id="name" placeholder="Nhập tên bạn..." class="form-control mb-2 w-50 mx-auto"/>
+        <button onclick="connect()" class="btn btn-primary">Vào phòng chat</button>
+    </div>
+
+    <div id="chat-page" class="d-none">
+        <div class="card">
+            <div class="card-body" id="messageArea" style="height: 300px; overflow-y: scroll;"></div>
+            <div class="card-footer d-flex">
+                <input type="text" id="message" placeholder="Nhập tin nhắn..." class="form-control me-2"/>
+                <button onclick="send()" class="btn btn-success">Gửi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    var stompClient = null;
+    var username = null;
+
+    function connect() {
+        username = document.querySelector('#name').value.trim();
+        if (username) {
+            document.querySelector('#username-page').classList.add('d-none');
+            document.querySelector('#chat-page').classList.remove('d-none');
+
+            var socket = new SockJS('/ws');
+            stompClient = Stomp.over(socket);
+            stompClient.connect({}, onConnected, onError);
+        }
+    }
+
+    function onConnected() {
+        stompClient.subscribe('/topic/public', onMessageReceived);
+        stompClient.send("/app/chat.addUser", {}, JSON.stringify({ sender: username, type: 'JOIN' }));
+    }
+
+    function onError(error) {
+        alert('Không thể kết nối đến server!');
+    }
+
+    function send() {
+        var messageContent = document.querySelector('#message').value.trim();
+        if (messageContent && stompClient) {
+            var chatMessage = { sender: username, content: messageContent, type: 'CHAT' };
+            stompClient.send("/app/chat.sendMessage", {}, JSON.stringify(chatMessage));
+            document.querySelector('#message').value = '';
+        }
+    }
+
+    function onMessageReceived(payload) {
+        var message = JSON.parse(payload.body);
+        var messageElement = document.createElement('div');
+
+        if (message.type === 'JOIN') {
+            messageElement.innerText = message.sender + ' đã tham gia!';
+            messageElement.classList.add('text-secondary', 'fst-italic', 'text-center');
+        } else if (message.type === 'LEAVE') {
+            messageElement.innerText = message.sender + ' đã rời phòng!';
+            messageElement.classList.add('text-secondary', 'fst-italic', 'text-center');
+        } else {
+            messageElement.innerHTML = `<strong>${escapeHtml(message.sender)}: </strong> <span>${escapeHtml(message.content)}</span>`;
+            messageElement.classList.add('mb-2');
+        }
+        document.querySelector('#messageArea').appendChild(messageElement);
+        document.querySelector('#messageArea').scrollTop = document.querySelector('#messageArea').scrollHeight;
+    }
+
+    function escapeHtml(text) {
+        if (text == null) return '';
+        return text
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
+    }
+</script>
+</body>
+</html>
